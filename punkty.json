@@ -1,41 +1,164 @@
 {
+  "version": "3.5",
   "projectName": "Katowice Night Half marathon 2027",
-  "generatedAt": "2026-12-08T12:46:43.283Z",
+  "generatedAt": "2026-12-08T15:37:29.189Z",
+  "routeVisibility": {
+    "5K": true,
+    "10K": true,
+    "SM": true,
+    "HM": true,
+    "UM": true
+  },
   "drawnRoutes": {
+    "5K": [],
+    "10K": [],
     "SM": [],
     "HM": [],
     "UM": []
   },
   "points": [
     {
-      "typ": "Punkt kibicowania",
-      "numer": "LID-001",
+      "typ": "Służba porządkowa",
+      "znak": "",
+      "numer": "POR-001",
       "sektor": "",
       "liczba_osob": 1,
       "telefon": "",
-      "uwagi": "Punkt kibicowania 1",
-      "lat": 50.2337283093557,
-      "lng": 19.027590751647953
+      "uwagi": "",
+      "lat": 50.24152378843444,
+      "lng": 19.03383493423462
     },
     {
-      "typ": "Punkt kibicowania",
-      "numer": "LID-002",
+      "typ": "Służba kierowania ruchem",
+      "znak": "",
+      "numer": "RUCH-001",
       "sektor": "",
       "liczba_osob": 1,
       "telefon": "",
-      "uwagi": "Punkt kibicowania 2",
-      "lat": 50.24399392075246,
-      "lng": 19.083895683288578
+      "uwagi": "",
+      "lat": 50.2377085547722,
+      "lng": 19.033706188201908
     },
     {
-      "typ": "Punkt kibicowania",
-      "numer": "LID-003",
+      "typ": "Taśma",
+      "znak": "",
+      "numer": "TAS-001",
       "sektor": "",
       "liczba_osob": 1,
       "telefon": "",
-      "uwagi": "Punkt kibicowania 3",
-      "lat": 50.26901737441282,
-      "lng": 19.04213905334473
+      "uwagi": "",
+      "lat": 50.24081017082159,
+      "lng": 19.02862071990967
+    },
+    {
+      "typ": "Służba informacyjna",
+      "znak": "",
+      "numer": "INF-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.23763993266637,
+      "lng": 19.025895595550537
+    },
+    {
+      "typ": "Barierki",
+      "znak": "",
+      "numer": "BAR-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.23663803867269,
+      "lng": 19.025981426239014
+    },
+    {
+      "typ": "Punkt żywieniowy",
+      "znak": "",
+      "numer": "ZYW-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.229473196797464,
+      "lng": 19.02643203735352
+    },
+    {
+      "typ": "Śluza",
+      "znak": "",
+      "numer": "SLU-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.22299371555575,
+      "lng": 19.00239944458008
+    },
+    {
+      "typ": "Toaleta",
+      "znak": "",
+      "numer": "TOAL-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.22540989623178,
+      "lng": 19.00566101074219
+    },
+    {
+      "typ": "Medyczny",
+      "znak": "",
+      "numer": "MED-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.224860775007755,
+      "lng": 19.014072418212894
+    },
+    {
+      "typ": "Sędzia",
+      "znak": "",
+      "numer": "SED-001",
+      "sektor": "",
+      "liczba_osob": 1,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.22068724709355,
+      "lng": 19.006519317626953
+    },
+    {
+      "typ": "Znak drogowy",
+      "znak": "B-1",
+      "numer": "ZNAK-001",
+      "sektor": "",
+      "liczba_osob": 0,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.22266422688925,
+      "lng": 19.029607772827152
+    },
+    {
+      "typ": "Znak drogowy",
+      "znak": "A-22",
+      "numer": "ZNAK-002",
+      "sektor": "",
+      "liczba_osob": 0,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.22744158978946,
+      "lng": 19.0528678894043
+    },
+    {
+      "typ": "Znak drogowy",
+      "znak": "C-2",
+      "numer": "ZNAK-003",
+      "sektor": "",
+      "liczba_osob": 0,
+      "telefon": "",
+      "uwagi": "",
+      "lat": 50.21799622626333,
+      "lng": 19.06282424926758
     }
   ]
 }
