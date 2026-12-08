@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Podgląd Trasy Biegu v3.1 - System Zabezpieczenia</title>
+
+<!-- Stylowanie Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<!-- Dodanie ikonek Font Awesome v6 -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"/>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f4f6f9;
+    overflow: hidden;
+}
+
+#panel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 310px;
+    bottom: 0;
+    background: white;
+    overflow-y: auto;
+    border-right: 1px solid #ccc;
+    padding: 15px;
+    z-index: 9999;
+    box-shadow: 2px 0 8px rgba(0,0,0,0.15);
+    transition: transform 0.25s ease;
+}
+
+#panel.collapsed {
+    transform: translateX(-100%);
+}
+
+#map {
+    position: absolute;
+    left: 310px;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    transition: left 0.25s ease;
+}
+
+#map.expanded {
+    left: 0;
+}
+
+/* Przycisk zwijania/rozwijania panelu (przydatny zwłaszcza na telefonie) */
+#togglePanelBtn {
+    position: absolute;
+    top: 12px;
+    left: 322px;
+    z-index: 10000;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #333;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    transition: left 0.25s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#togglePanelBtn.panel-closed {
+    left: 52px;
+}
+
+/* Responsywność dla smartfonów */
+@media (max-width: 768px) {
+    #panel {
+        width: 280px;
+    }
+    #map {
+        left: 0;
+    }
+    #togglePanelBtn {
+        left: 290px;
+    }
+    #togglePanelBtn.panel-closed {
+        left: 52px;
+    }
+}
+
+.status-badge {
+    font-size: 11px;
+    color: #0c5460;
+    background: #d1ecf1;
+    border: 1px solid #bee5eb;
+    padding: 6px 8px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.status-badge.error {
+    color: #721c24;
+    background: #f8d7da;
+    border-color: #f5c6cb;
+}
+
+.status-badge.success {
+    color: #155724;
+    background: #d4edda;
+    border-color: #c3e6cb;
+}
+
+.section-title {
+    margin-top: 14px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: #555;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.quick-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.quick-link {
+    font-size: 10px;
+    text-transform: none;
+    color: #007bff;
+    cursor: pointer;
+    text-decoration: underline;
+    font-weight: normal;
+}
+
+/* Moduł GPS */
+.gps-box {
+    background: #f8f9fa;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 12px;
+}
+
+.btn-gps {
+    width: 100%;
+    padding: 10px;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 5px;
+    border: none;
+    font-size: 13px;
+    background: #007bff;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.2s;
+}
+
+.btn-gps:hover {
+    background: #0069d9;
+}
+
+.btn-gps.active {
+    background: #dc3545;
+}
+
+.btn-gps.active:hover {
+    background: #c82333;
+}
+
+.gps-info {
+    font-size: 11px;
+    color: #555;
+    margin-top: 6px;
+    line-height: 1.35;
+}
+
+/* Pulsujący marker GPS */
+.gps-user-marker {
+    position: relative;
+}
+.gps-dot {
+    width: 16px;
+    height: 16px;
+    background: #007bff;
+    border: 3px solid #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 0 6px rgba(0,0,0,0.5);
+    position: relative;
+    z-index: 2;
+}
+.gps-pulse {
+    position: absolute;
+    top: -10px;
+    left: -10px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(0, 123, 255, 0.35);
+    animation: gpsPulseAnim 2s infinite ease-out;
+    z-index: 1;
+}
+@keyframes gpsPulseAnim {
+    0% { transform: scale(0.4); opacity: 0.9; }
+    100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Box tras */
+.gpx-route-box {
+    background: #f8f9fa;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 10px;
+}
+
+.route-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 2px;
+    border-bottom: 1px dashed #e0e0e0;
+    font-size: 12px;
+}
+
+.route-row:last-child {
+    border-bottom: none;
+}
+
+.route-row label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 0;
+}
+
+.route-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+/* Filtry punktów */
+.filter-box {
+    background: #f8f9fa;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #ddd;
+}
+
+.filter-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    padding: 4px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.filter-item:last-child {
+    border-bottom: none;
+}
+
+.filter-item-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.filter-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    margin: 0;
+}
+
+.count-pill {
+    background: #e9ecef;
+    color: #495057;
+    font-size: 10px;
+    font-weight: bold;
+    padding: 1px 6px;
+    border-radius: 10px;
+}
+
+/* Graficzne ikony na mapie (bez kursora przeciągania - tryb tylko do odczytu) */
+.custom-marker-icon {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 26px !important;
+    height: 26px !important;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+    background-color: #fff;
+    overflow: hidden;
+    color: white;
+    font-size: 11px;
+    text-align: center;
+    cursor: pointer;
+}
+
+.custom-marker-icon svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+}
+
+.custom-marker-icon.icon-znak-drogowy {
+    width: 28px !important;
+    height: 28px !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,0.55));
+}
+
+.custom-marker-icon.icon-znak-drogowy svg {
+    width: 26px !important;
+    height: 26px !important;
+}
+
+/* Mała odznaka typu w panelu i popupach */
+.type-badge {
+    display: inline-flex !important;
+    width: 20px !important;
+    height: 20px !important;
+    vertical-align: middle;
+    cursor: default !important;
+    box-shadow: none;
+    flex-shrink: 0;
+}
+.type-badge svg { width: 12px; height: 12px; }
+.type-badge.icon-znak-drogowy {
+    width: 20px !important;
+    height: 20px !important;
+    filter: none;
+}
+.type-badge.icon-znak-drogowy svg {
+    width: 18px !important;
+    height: 18px !important;
+}
+
+.icon-wolontariusz { border: 2px solid #007bff !important; }
+.icon-lider        { border: 2px solid #dc3545 !important; }
+.icon-ochrona      { border: 2px solid #d2d826 !important; }
+.icon-ruchem       { border: 2px solid #e84824 !important; }
+.icon-medyczny     { background: #28a745; }
+.icon-ploty        { background: #343a40; border-color: #f8f9fa; }
+.icon-toaleta      { background: #6f42c1; }
+.icon-zywieniowy   { border: 2px solid #0d6efd !important; }
+.icon-sedzia       { background: #e0a800; }
+.icon-sluza        { border: 2px solid #20c997 !important; }
+.icon-kibicowanie  { background: #ff5722; border-color: #fff; }
+
+/* Znaczniki kilometrów */
+.km-marker-badge {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    background: #212529;
+    color: #fff;
+    border: 2px solid #fff;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: bold;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.55);
+    white-space: nowrap;
+    padding: 0 5px;
+}
+.km-marker-major {
+    background: #dc3545;
+    font-size: 11px;
+    z-index: 650 !important;
+}
+.km-marker-endpoint {
+    background: #198754;
+    font-size: 10px;
+    z-index: 700 !important;
+}
+
+/* Popup podglądu punktu */
+.readonly-popup {
+    font-size: 12px;
+    line-height: 1.4;
+    min-width: 210px;
+}
+.readonly-popup-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: bold;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+}
+.readonly-popup-row {
+    margin-bottom: 4px;
+    color: #333;
+}
+.readonly-popup-notes {
+    background: #f8f9fa;
+    border-left: 3px solid #6c757d;
+    padding: 5px 7px;
+    margin-top: 6px;
+    font-style: italic;
+    color: #444;
+}
+.badge-sector {
+    background: #e9ecef;
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+}
+.badge-sign-code {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    color: #664d03;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<button id="togglePanelBtn" onclick="toggleSidePanel()" title="Ukryj / pokaż menu warstw">
+    <i class="fa-solid fa-bars"></i> <span id="togglePanelLabel">Ukryj panel</span>
+</button>
+
+<div id="panel">
+    <h2 style="margin-top:0; margin-bottom:4px; font-size:17px; color:#222;"><span id="projectTitleHeader">Podgląd Trasy Biegu</span> <small style="font-size:11px; color:#888; font-weight:normal;">v3.1</small></h2>
+    <div style="font-size:11px; color:#777; margin-bottom:10px;">Tryb podglądu mapy i zabezpieczenia</div>
+
+    <div class="status-badge" id="repoLoadStatus">
+        <i class="fa-solid fa-spinner fa-spin"></i>
+        <span>Wczytywanie danych z repozytorium...</span>
+    </div>
+
+    <!-- MODUŁ GPS -->
+    <div class="section-title">Lokalizacja GPS</div>
+    <div class="gps-box">
+        <button id="gpsToggleBtn" class="btn-gps" onclick="toggleGpsTracking()">
+            <i class="fa-solid fa-location-crosshairs"></i>
+            <span id="gpsBtnText">Pokaż moją lokalizację</span>
+        </button>
+        <div id="gpsStatusText" class="gps-info">
+            Naciśnij przycisk i zatwierdź zgodę w przeglądarce, aby zobaczyć pozycję telefonu na mapie.
+        </div>
+    </div>
+
+    <!-- WIDOCZNOŚĆ DYSTANSÓW (TRAS) -->
+    <div class="section-title">
+        <span>Dystanse (Trasy GPX)</span>
+        <div class="quick-actions">
+            <span class="quick-link" onclick="setAllRoutes(true)">Wszystkie</span>
+            <span class="quick-link" onclick="setAllRoutes(false)">Żadna</span>
+        </div>
+    </div>
+    <div class="gpx-route-box" id="routesFilterContainer">
+        <!-- Generowane dynamicznie -->
+    </div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#555; margin-bottom:10px; padding:0 2px;">
+        <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="showKmBadgesChk" checked onchange="renderKmMarkers()">
+            Pokaż znaczniki km (co 1 km)
+        </label>
+        <select id="kmRouteSelect" style="font-size:11px; padding:2px 4px; border:1px solid #ccc; border-radius:3px;" onchange="renderKmMarkers()">
+            <option value="5K">5K</option>
+            <option value="10K">10K</option>
+            <option value="SM" selected>SM</option>
+            <option value="HM">HM</option>
+            <option value="UM">UM</option>
+        </select>
+    </div>
+
+    <!-- WIDOCZNOŚĆ TYPÓW PUNKTÓW -->
+    <div class="section-title">
+        <span>Typy punktów</span>
+        <div class="quick-actions">
+            <span class="quick-link" onclick="setAllPointTypes(true)">Wszystkie</span>
+            <span class="quick-link" onclick="setAllPointTypes(false)">Żaden</span>
+        </div>
+    </div>
+    <div class="filter-box" id="filterContainer">
+        <!-- Generowane dynamicznie -->
+    </div>
+</div>
+
+<div id="map"></div>
+
+<!-- Biblioteki zewnętrzne Leaflet oraz toGeoJSON -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/togeojson/0.16.0/togeojson.min.js"></script>
+
+<script>
+// ============================================================================
+// KONFIGURACJA ŚCIEŻEK DO PLIKÓW W REPOZYTORIUM (dostosuj nazwy plików tutaj)
+// ============================================================================
+const APP_VERSION = "3.1";
+
+const REPO_FILES = {
+    json: "projekt.json",
+    gpx: {
+        "5K":  "trasa_5K.gpx",
+        "10K": "trasa_10K.gpx",
+        "SM":  "trasa_SM.gpx",
+        "HM":  "trasa_HM.gpx",
+        "UM":  "trasa_UM.gpx"
+    }
+};
+
+// ---------- Ikony SVG służb i wyposażenia ----------
+const SVG_INFORMACYJNA_BLACK = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 119 168' width='16' height='16'><path d='M684.825,274.427C682.043,274.454 679.888,278.598 680.48,282.056C680.48,282.056 680.48,291.417 688.989,291.417C697.499,291.417 697.499,282.056 697.499,282.056C697.499,280.638 697.728,275.102 694.412,274.713M677.075,301.144L677.075,316.947L697.087,293.359C696.611,293.219 696.119,293.119 695.598,293.119L682.182,293.119C675.276,293.4 677.407,297.416 677.075,301.144ZM697.087,293.359L677.075,316.947L700.904,316.947L700.904,298.425C701.572,293.292 697.988,293.774 697.087,293.359ZM689.108,294.246C692.008,294.246 694.635,295.431 696.537,297.346C698.44,299.259 699.616,301.899 699.616,304.812C699.616,307.724 698.44,310.364 696.537,312.278C694.635,314.192 692.008,315.377 689.108,315.377C686.207,315.377 683.581,314.192 681.678,312.278C679.776,310.364 678.6,307.724 678.6,304.812C678.6,301.899 679.776,299.259 681.678,297.346C683.581,295.431 686.207,294.246 689.108,294.246ZM694.819,299.055C693.359,297.586 691.339,296.678 689.108,296.678C686.876,296.678 684.856,297.586 683.397,299.055C681.935,300.526 681.031,302.561 681.031,304.812C681.031,307.062 681.935,309.097 683.397,310.568C684.856,312.037 686.876,312.945 689.108,312.945C691.339,312.945 693.359,312.037 694.819,310.568C696.28,309.097 697.184,307.062 697.184,304.812C697.184,302.561 696.28,300.526 694.819,299.055ZM687.604,299.4L690.612,299.4L690.612,301.441L687.604,301.441L687.604,299.4ZM687.604,302.378L690.612,302.378L690.612,310.223L687.604,310.223L687.604,302.378Z' fill='#000000' transform='matrix(3.51264,0,0,3.92445,-2361.91,-1077.12)'/></svg>`;
+const SVG_RUCHEM_ORANGE = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 119 168' width='16' height='16'><path d='M642.638,109.482L658.992,109.482C656.224,108.391 653.665,106.211 650.69,106.211C647.793,106.211 645.322,108.391 642.638,109.482ZM642.638,111.117L642.638,115.205C642.638,115.205 642.638,124.2 650.815,124.2C658.992,124.2 658.992,115.205 658.992,115.205L658.992,111.117L642.638,111.117ZM629.504,115.978C627.7,116.006 626.26,117.49 626.284,119.294L626.284,132.377C626.284,134.47 628.221,136.024 630.265,135.571L639.368,133.546L639.368,147.137C641.899,143.92 655.945,125.835 655.665,125.835L644.274,125.835L632.826,128.301L632.826,119.294C632.851,117.45 631.348,115.949 629.504,115.978ZM659.775,126.333L642.462,148.731L662.263,148.731L662.263,130.933C662.905,126.001 660.641,126.733 659.775,126.333' fill='#e84824' transform='matrix(3.57579,0,0,3.995,-2244.93,-425.452)'/></svg>`;
+const SVG_PORZADKOWA = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 119 168' width='16' height='16'><g transform='matrix(3.53411,0,0,3.90062,-1655.02,-315.577)'><g transform='matrix(1,0,0,1,0,-390.34)'><path d='M485.478,471.54C477.903,471.424 475.748,475.568 476.339,479.026C476.339,479.026 476.339,488.386 484.849,488.386C493.359,488.386 493.359,479.026 493.359,479.026C493.359,477.607 493.588,472.072 485.478,471.54ZM492.577,490.021L478.041,490.088C471.136,490.369 473.267,494.385 472.936,498.113L472.898,513.916L496.763,513.916L496.763,495.394C497.432,490.261 494.598,490.368 492.577,490.021Z' fill='#d2d826' stroke='#0d070c' stroke-width='1.12px'/></g><g transform='matrix(1,0,0,1,0,-351.934)'><rect x='472.908' y='471.424' width='23.855' height='4.086' fill='#0d070c' stroke='#1c1917' stroke-width='0.63px'/></g><g transform='matrix(1,0,0,1,0,-375.78)'><rect x='484.001' y='475.501' width='2.251' height='19.779' fill='#0d070c' stroke='#1c1917' stroke-width='0.63px'/></g><text x='488.821px' y='108.702px' style="font-family:'Arial-Black', 'Arial', sans-serif;font-weight:900;font-size:9.713px;" fill='#1c1917'>S</text><g transform='matrix(1,0,0,1,0,-375.78)'><path d='M472.908,495.27L484.077,495.279L484.001,475.501' fill='none' stroke='#1c1917' stroke-width='0.63px'/></g><g transform='matrix(1,0,0,1,0,-375.79)'><path d='M496.679,495.27L486.252,495.289L486.177,475.501' fill='none' stroke='#1c1917' stroke-width='0.63px'/></g></g></svg>`;
+const SVG_TASMA = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' width='16' height='16'><g transform='rotate(-25 50 50)'><rect x='0' y='35' width='100' height='30' fill='#ffffff' stroke='#dc3545' stroke-width='2'/><path d='M 10 35 L 25 35 L 10 65 Z M 30 35 L 50 35 L 30 65 L 10 65 Z M 55 35 L 75 35 L 55 65 L 35 65 Z M 80 35 L 100 35 L 80 65 L 60 65 Z M 100 45 L 100 65 L 85 65 Z' fill='#dc3545'/></g></svg>`;
+const SVG_SLUZA = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' width='16' height='16'><g fill='#20c997'><path d='M 15 35 L 55 35 L 55 20 L 85 42.5 L 55 65 L 55 50 L 15 50 Z'/><path d='M 85 65 L 45 65 L 45 50 L 15 72.5 L 45 95 L 45 80 L 85 80 Z'/></g></svg>`;
+const SVG_MEDYCZNY = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='#ffffff'><path d='M19 10.5h-5.5V5h-3v5.5H5v3h5.5V19h3v-5.5H19z'/></svg>`;
+const SVG_BADIERKI = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='#ffffff'><path d='M20 6h-3V4c0-.55-.45-1-1-1H8c-.55 0-1 .45-1 1v2H4c-1.1 0-2 .9-2 2v11c0 .55.45 1 1 1h3v2c0 .55.45 1 1 1h8c.55 0 1-.45 1-2v-2h3c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zM8 5h8v2H8V5zm8 14H8v-2h8v2zm3-4H5V9h14v6z'/></svg>`;
+const SVG_TOALETA = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16'><text x='12' y='16.5' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='bold' font-size='11.5' fill='#ffffff'>WC</text></svg>`;
+const SVG_ZYWIENIOWY = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='#0d6efd'><path d='M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z'/></svg>`;
+const SVG_SEDZIA = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='#ffffff'><path d='M12 2c1.1 0 2 .9 2 2v1.17c3.41.44 6 3.32 6 6.83 0 3.87-3.13 7-7 7s-7-3.13-7-7c0-3.51 2.59-6.39 6-6.83V4c0-1.1.9-2 2-2zm0 16c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm-1-8h2v3h-2v-3zm0 4h2v2h-2v-2z'/></svg>`;
+const SVG_KIBICOWANIE = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='#ffffff'><path d='M18 3v18l-6-4H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h6l6-4zM7 17h2l1.5 3.5a1 1 0 0 1-1.85.75L7 17zm13.5-7.5 1.8-1.2.9 1.4-1.8 1.2-.9-1.4zm0 5 .9-1.4 1.8 1.2-.9 1.4-1.8-1.2zM20 11h2.5v1.8H20V11z'/></svg>`;
+const SVG_ZNAK_DEFAULT = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' width='16' height='16'><polygon points='16,2.5 29.5,27 2.5,27' fill='#ffdd00' stroke='#d32f2f' stroke-width='3.2' stroke-linejoin='round'/><line x1='16' y1='10.5' x2='16' y2='19' stroke='#111' stroke-width='2.8' stroke-linecap='round'/><circle cx='16' cy='23' r='1.7' fill='#111'/></svg>`;
+
+function svgATriangle(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='16,2.5 29.5,27 2.5,27' fill='#ffdd00' stroke='#d32f2f' stroke-width='3.2' stroke-linejoin='round'/>${inner}</svg>`;
+}
+function svgBWhite(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='#ffffff' stroke='#d32f2f' stroke-width='3.5'/>${inner}</svg>`;
+}
+function svgBWhiteSlash(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='#ffffff' stroke='#d32f2f' stroke-width='3.5'/>${inner}<line x1='7' y1='7' x2='25' y2='25' stroke='#d32f2f' stroke-width='2.6'/></svg>`;
+}
+function svgBEnd(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='#ffffff' stroke='#666666' stroke-width='2'/>${inner}<g stroke='#444444' stroke-width='1.1'><line x1='7' y1='25' x2='25' y2='7'/><line x1='5.8' y1='23.5' x2='23.5' y2='5.8'/><line x1='8.5' y1='26.2' x2='26.2' y2='8.5'/></g></svg>`;
+}
+function svgCBlue(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14.5' fill='#1565c0' stroke='#ffffff' stroke-width='1.3'/>${inner}</svg>`;
+}
+function svgCEnd(inner) {
+    return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14.5' fill='#1565c0' stroke='#ffffff' stroke-width='1.3'/>${inner}<line x1='6' y1='26' x2='26' y2='6' stroke='#d32f2f' stroke-width='3.2'/></svg>`;
+}
+
+const TRAFFIC_SIGNS = {
+    "A-1":  { name: "A-1: Niebezpieczny zakręt w prawo", svg: svgATriangle(`<path d='M13.5 24 V17 Q13.5 14 16.5 14 H19.5' fill='none' stroke='#111' stroke-width='2.3' stroke-linecap='round'/><polygon points='22,14 18,11.5 18,16.5' fill='#111'/>`) },
+    "A-2":  { name: "A-2: Niebezpieczny zakręt w lewo", svg: svgATriangle(`<path d='M18.5 24 V17 Q18.5 14 15.5 14 H12.5' fill='none' stroke='#111' stroke-width='2.3' stroke-linecap='round'/><polygon points='10,14 14,11.5 14,16.5' fill='#111'/>`) },
+    "A-3":  { name: "A-3: Niebezpieczne zakręty – pierwszy w prawo", svg: svgATriangle(`<path d='M14 24 V20 L18.5 16.5 L14 13 V10' fill='none' stroke='#111' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/><polygon points='14,8.5 11.8,11.5 16.2,11.5' fill='#111'/>`) },
+    "A-4":  { name: "A-4: Niebezpieczne zakręty – pierwszy w lewo", svg: svgATriangle(`<path d='M18 24 V20 L13.5 16.5 L18 13 V10' fill='none' stroke='#111' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/><polygon points='18,8.5 15.8,11.5 20.2,11.5' fill='#111'/>`) },
+    "A-5":  { name: "A-5: Skrzyżowanie dróg", svg: svgATriangle(`<line x1='16' y1='11.5' x2='16' y2='24' stroke='#111' stroke-width='2.3'/><line x1='11' y1='18' x2='21' y2='18' stroke='#111' stroke-width='2.3'/>`) },
+    "A-6a": { name: "A-6a: Skrzyżowanie z drogą podporządkowaną (obie strony)", svg: svgATriangle(`<line x1='16' y1='10.5' x2='16' y2='24.5' stroke='#111' stroke-width='2.6'/><line x1='11' y1='18.5' x2='21' y2='18.5' stroke='#111' stroke-width='1.6'/>`) },
+    "A-6b": { name: "A-6b: Skrzyżowanie z drogą podporządkowaną (prawa strona)", svg: svgATriangle(`<line x1='15' y1='10.5' x2='15' y2='24.5' stroke='#111' stroke-width='2.6'/><line x1='15' y1='18.5' x2='21.5' y2='18.5' stroke='#111' stroke-width='1.7'/>`) },
+    "A-6c": { name: "A-6c: Skrzyżowanie z drogą podporządkowaną (lewa strona)", svg: svgATriangle(`<line x1='17' y1='10.5' x2='17' y2='24.5' stroke='#111' stroke-width='2.6'/><line x1='10.5' y1='18.5' x2='17' y2='18.5' stroke='#111' stroke-width='1.7'/>`) },
+    "A-6d": { name: "A-6d: Wlot drogi jednokierunkowej z prawej", svg: svgATriangle(`<line x1='14.5' y1='10.5' x2='14.5' y2='24.5' stroke='#111' stroke-width='2.6'/><line x1='14.5' y1='19' x2='21.5' y2='15' stroke='#111' stroke-width='1.7'/>`) },
+    "A-6e": { name: "A-6e: Wlot drogi jednokierunkowej z lewej", svg: svgATriangle(`<line x1='17.5' y1='10.5' x2='17.5' y2='24.5' stroke='#111' stroke-width='2.6'/><line x1='17.5' y1='19' x2='10.5' y2='15' stroke='#111' stroke-width='1.7'/>`) },
+    "A-7":  { name: "A-7: Ustąp pierwszeństwa", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='2.5,5 29.5,5 16,29.5' fill='#ffdd00' stroke='#d32f2f' stroke-width='3.2' stroke-linejoin='round'/></svg>` },
+    "A-8":  { name: "A-8: Skrzyżowanie o ruchu okrężnym", svg: svgATriangle(`<circle cx='16' cy='18.5' r='4.2' fill='none' stroke='#111' stroke-width='1.9' stroke-dasharray='6 2.5'/>`) },
+    "A-11": { name: "A-11: Nierówna droga", svg: svgATriangle(`<path d='M8.5 22.5 Q12 18.5 14 21.5 Q16 17.5 18 21.5 Q20 18.5 23.5 22.5' fill='none' stroke='#111' stroke-width='2' stroke-linecap='round'/>`) },
+    "A-11a":{ name: "A-11a: Próg zwalniający", svg: svgATriangle(`<path d='M8 22.5 H12.5 Q16 17 19.5 22.5 H24' fill='none' stroke='#111' stroke-width='2.2' stroke-linecap='round'/>`) },
+    "A-12a":{ name: "A-12a: Zwężenie jezdni – dwustronne", svg: svgATriangle(`<path d='M12 24 V19 L14 16 V11 M20 24 V19 L18 16 V11' fill='none' stroke='#111' stroke-width='2.1' stroke-linecap='round'/>`) },
+    "A-12b":{ name: "A-12b: Zwężenie jezdni – prawostronne", svg: svgATriangle(`<path d='M13.5 24 V11 M19.5 24 V19 L17 16 V11' fill='none' stroke='#111' stroke-width='2.1' stroke-linecap='round'/>`) },
+    "A-12c":{ name: "A-12c: Zwężenie jezdni – lewostronne", svg: svgATriangle(`<path d='M18.5 24 V11 M12.5 24 V19 L15 16 V11' fill='none' stroke='#111' stroke-width='2.1' stroke-linecap='round'/>`) },
+    "A-14": { name: "A-14: Roboty na drodze", svg: svgATriangle(`<circle cx='15' cy='13.5' r='1.6' fill='#111'/><path d='M15 15.5 L13.5 20.5 L12 24 M15 18 L18.5 21.5 M17.5 20 L21 24' fill='none' stroke='#111' stroke-width='1.8' stroke-linecap='round'/>`) },
+    "A-16": { name: "A-16: Przejście dla pieszych", svg: svgATriangle(`<circle cx='16' cy='12.5' r='1.5' fill='#111'/><path d='M16 14.3 V19 L14 22.5 M16 19 L18 22.5 M13.5 16.5 L18.5 16.5' fill='none' stroke='#111' stroke-width='1.6' stroke-linecap='round'/><line x1='9.5' y1='24' x2='22.5' y2='24' stroke='#111' stroke-width='1.6' stroke-dasharray='2.5 2'/>`) },
+    "A-20": { name: "A-20: Odcinek jezdni o ruchu dwukierunkowym", svg: svgATriangle(`<line x1='13.5' y1='23' x2='13.5' y2='14' stroke='#111' stroke-width='2'/><polygon points='13.5,11 11.2,14.5 15.8,14.5' fill='#111'/><line x1='18.5' y1='12' x2='18.5' y2='21' stroke='#111' stroke-width='2'/><polygon points='18.5,24 16.2,20.5 20.8,20.5' fill='#111'/>`) },
+    "A-21": { name: "A-21: Tramwaj", svg: svgATriangle(`<rect x='12.5' y='13.5' width='7' height='8.5' rx='1' fill='#111'/><path d='M14 13.5 L16 11 L18 13.5' fill='none' stroke='#111' stroke-width='1.4'/><line x1='11.5' y1='23.5' x2='20.5' y2='23.5' stroke='#111' stroke-width='1.5'/>`) },
+    "A-24": { name: "A-24: Rowerzyści", svg: svgATriangle(`<circle cx='12.5' cy='21.5' r='2.1' fill='none' stroke='#111' stroke-width='1.4'/><circle cx='19.5' cy='21.5' r='2.1' fill='none' stroke='#111' stroke-width='1.4'/><path d='M12.5 21.5 L15.5 17.5 H18 L19.5 21.5 M15.5 17.5 L16.5 21.5' fill='none' stroke='#111' stroke-width='1.3'/>`) },
+    "A-30": { name: "A-30: Inne niebezpieczeństwo", svg: SVG_ZNAK_DEFAULT },
+    "A-30 + Biegacze": {
+        name: "A-30 + Tabliczka: Uwaga biegacze / zawody",
+        svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'><polygon points='16,2 28,22 4,22' fill='#ffdd00' stroke='#d32f2f' stroke-width='2.4' stroke-linejoin='round'/><line x1='16' y1='8' x2='16' y2='15' stroke='#111' stroke-width='2.2' stroke-linecap='round'/><circle cx='16' cy='18.2' r='1.3' fill='#111'/><rect x='4' y='24.5' width='24' height='10' rx='1' fill='#ffdd00' stroke='#111' stroke-width='1.1'/><text x='16' y='31.5' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='6.2' fill='#111'>BIEG</text></svg>`
+    },
+    "B-1":  { name: "B-1: Zakaz ruchu w obu kierunkach", svg: svgBWhite("") },
+    "B-2":  { name: "B-2: Zakaz wjazdu", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14.5' fill='#d32f2f' stroke='#ffffff' stroke-width='1.2'/><rect x='6' y='13.2' width='20' height='5.6' rx='0.8' fill='#ffffff'/></svg>` },
+    "B-20": { name: "B-20: STOP", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='10.5,2.5 21.5,2.5 29.5,10.5 29.5,21.5 21.5,29.5 10.5,29.5 2.5,21.5 2.5,10.5' fill='#d32f2f' stroke='#ffffff' stroke-width='1.6'/><text x='16' y='18.8' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='8' fill='#ffffff'>STOP</text></svg>` },
+    "B-21": { name: "B-21: Zakaz skręcania w lewo", svg: svgBWhiteSlash(`<path d='M19 23 V14 Q19 11 16 11 H11' fill='none' stroke='#111' stroke-width='2.4' stroke-linecap='round'/><polygon points='8,11 12.5,8 12.5,14' fill='#111'/>`) },
+    "B-22": { name: "B-22: Zakaz skręcania w prawo", svg: svgBWhiteSlash(`<path d='M13 23 V14 Q13 11 16 11 H21' fill='none' stroke='#111' stroke-width='2.4' stroke-linecap='round'/><polygon points='24,11 19.5,8 19.5,14' fill='#111'/>`) },
+    "B-23": { name: "B-23: Zakaz zawracania", svg: svgBWhiteSlash(`<path d='M20 22 V14 A4 4 0 0 0 12 14 V19' fill='none' stroke='#111' stroke-width='2.3' stroke-linecap='round'/><polygon points='12,22.5 9.2,18 14.8,18' fill='#111'/>`) },
+    "B-33 (30)": { name: "B-33: Ograniczenie prędkości do 30 km/h", svg: svgBWhite(`<text x='16' y='20.2' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='11.5' fill='#111'>30</text>`) },
+    "B-33 (40)": { name: "B-33: Ograniczenie prędkości do 40 km/h", svg: svgBWhite(`<text x='16' y='20.2' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='11.5' fill='#111'>40</text>`) },
+    "B-33 (50)": { name: "B-33: Ograniczenie prędkości do 50 km/h", svg: svgBWhite(`<text x='16' y='20.2' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='11.5' fill='#111'>50</text>`) },
+    "B-35": { name: "B-35: Zakaz postoju", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='#1565c0' stroke='#d32f2f' stroke-width='3.8'/><line x1='7' y1='7' x2='25' y2='25' stroke='#d32f2f' stroke-width='3.4'/></svg>` },
+    "B-36": { name: "B-36: Zakaz zatrzymywania się", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='#1565c0' stroke='#d32f2f' stroke-width='3.8'/><line x1='7' y1='7' x2='25' y2='25' stroke='#d32f2f' stroke-width='3.2'/><line x1='25' y1='7' x2='7' y2='25' stroke='#d32f2f' stroke-width='3.2'/></svg>` },
+    "B-36 + T-24": { name: "B-36 + T-24: Zakaz zatrzymywania się (odholowanie)", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'><circle cx='16' cy='12.5' r='11' fill='#1565c0' stroke='#d32f2f' stroke-width='3'/><line x1='9' y1='5.5' x2='23' y2='19.5' stroke='#d32f2f' stroke-width='2.6'/><line x1='23' y1='5.5' x2='9' y2='19.5' stroke='#d32f2f' stroke-width='2.6'/><rect x='5' y='25.5' width='22' height='9' rx='1' fill='#ffffff' stroke='#111' stroke-width='1.1'/><text x='16' y='32' text-anchor='middle' font-family='Arial, sans-serif' font-weight='bold' font-size='6.5' fill='#111'>T-24</text></svg>` },
+    "B-41": { name: "B-41: Zakaz ruchu pieszych", svg: svgBWhite(`<circle cx='16' cy='10.5' r='1.8' fill='#111'/><path d='M16 12.5 V18 L13.5 23 M16 18 L18.5 23 M13 15 L19 15' fill='none' stroke='#111' stroke-width='1.7' stroke-linecap='round'/>`) },
+    "B-42": { name: "B-42: Koniec zakazów", svg: svgBEnd("") },
+    "C-1":  { name: "C-1: Nakaz jazdy w prawo przed znakiem", svg: svgCBlue(`<path d='M9 12 H17 Q20 12 20 15 V21' fill='none' stroke='#ffffff' stroke-width='2.8' stroke-linecap='round'/><polygon points='20,25 16.2,19.5 23.8,19.5' fill='#ffffff'/>`) },
+    "C-2":  { name: "C-2: Nakaz jazdy w prawo za znakiem", svg: svgCBlue(`<path d='M12 24 V15 Q12 12 15 12 H21' fill='none' stroke='#ffffff' stroke-width='2.8' stroke-linecap='round'/><polygon points='25,12 19.5,8.2 19.5,15.8' fill='#ffffff'/>`) },
+    "C-3":  { name: "C-3: Nakaz jazdy w lewo przed znakiem", svg: svgCBlue(`<path d='M23 12 H15 Q12 12 12 15 V21' fill='none' stroke='#ffffff' stroke-width='2.8' stroke-linecap='round'/><polygon points='12,25 8.2,19.5 15.8,19.5' fill='#ffffff'/>`) },
+    "C-4":  { name: "C-4: Nakaz jazdy w lewo za znakiem", svg: svgCBlue(`<path d='M20 24 V15 Q20 12 17 12 H11' fill='none' stroke='#ffffff' stroke-width='2.8' stroke-linecap='round'/><polygon points='7,12 12.5,8.2 12.5,15.8' fill='#ffffff'/>`) },
+    "C-5":  { name: "C-5: Nakaz jazdy prosto", svg: svgCBlue(`<line x1='16' y1='24' x2='16' y2='11' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/><polygon points='16,6.5 11.5,13 20.5,13' fill='#ffffff'/>`) },
+    "C-6":  { name: "C-6: Nakaz jazdy prosto lub w prawo", svg: svgCBlue(`<line x1='13' y1='24' x2='13' y2='10.5' stroke='#ffffff' stroke-width='2.6' stroke-linecap='round'/><polygon points='13,6.5 9.5,12 16.5,12' fill='#ffffff'/><path d='M13 17 H21' fill='none' stroke='#ffffff' stroke-width='2.6'/><polygon points='25,17 20,13.8 20,20.2' fill='#ffffff'/>`) },
+    "C-7":  { name: "C-7: Nakaz jazdy prosto lub w lewo", svg: svgCBlue(`<line x1='19' y1='24' x2='19' y2='10.5' stroke='#ffffff' stroke-width='2.6' stroke-linecap='round'/><polygon points='19,6.5 15.5,12 22.5,12' fill='#ffffff'/><path d='M19 17 H11' fill='none' stroke='#ffffff' stroke-width='2.6'/><polygon points='7,17 12,13.8 12,20.2' fill='#ffffff'/>`) },
+    "C-8":  { name: "C-8: Nakaz jazdy w prawo lub w lewo", svg: svgCBlue(`<path d='M16 24 V15 H22 M16 15 H10' fill='none' stroke='#ffffff' stroke-width='2.6' stroke-linecap='round'/><polygon points='25.5,15 20.5,11.8 20.5,18.2' fill='#ffffff'/><polygon points='6.5,15 11.5,11.8 11.5,18.2' fill='#ffffff'/>`) },
+    "C-9":  { name: "C-9: Nakaz jazdy z prawej strony znaku", svg: svgCBlue(`<line x1='10' y1='9' x2='21' y2='20' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/><polygon points='23.5,22.5 16.5,21.5 22.5,15.5' fill='#ffffff'/>`) },
+    "C-10": { name: "C-10: Nakaz jazdy z lewej strony znaku", svg: svgCBlue(`<line x1='22' y1='9' x2='11' y2='20' stroke='#ffffff' stroke-width='3' stroke-linecap='round'/><polygon points='8.5,22.5 15.5,21.5 9.5,15.5' fill='#ffffff'/>`) },
+    "C-12": { name: "C-12: Ruch okrężny (rondo)", svg: svgCBlue(`<path d='M16 8.5 A7.5 7.5 0 1 1 9 18.5' fill='none' stroke='#ffffff' stroke-width='2.6' stroke-linecap='round'/><polygon points='16,5.5 20.5,9.2 15.5,11.5' fill='#ffffff'/>`) },
+    "D-4a": { name: "D-4a: Droga bez przejazdu (ślepa ulica)", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' rx='2' fill='#1565c0' stroke='#ffffff' stroke-width='1.5'/><rect x='14' y='11' width='4' height='15' fill='#ffffff'/><rect x='10' y='8' width='12' height='3.5' fill='#d32f2f'/></svg>` }
+};
+
+const DEFAULT_SIGN_CODE = "B-1";
+
+const CONFIG_TYPES = {
+    "Służba informacyjna":      { className: "icon-wolontariusz", svgContent: SVG_INFORMACYJNA_BLACK, color: "#007bff" },
+    "Taśma":                    { className: "icon-lider",        svgContent: SVG_TASMA,              color: "#dc3545" },
+    "Służba porządkowa":        { className: "icon-ochrona",      svgContent: SVG_PORZADKOWA,         color: "#d2d826" },
+    "Służba kierowania ruchem": { className: "icon-ruchem",       svgContent: SVG_RUCHEM_ORANGE,      color: "#e84824" },
+    "Medyczny":                 { className: "icon-medyczny",     svgContent: SVG_MEDYCZNY,           color: "#28a745" },
+    "Barierki":                 { className: "icon-ploty",        svgContent: SVG_BADIERKI,           color: "#343a40" },
+    "Toaleta":                  { className: "icon-toaleta",      svgContent: SVG_TOALETA,            color: "#6f42c1" },
+    "Punkt żywieniowy":         { className: "icon-zywieniowy",   svgContent: SVG_ZYWIENIOWY,         color: "#0d6efd" },
+    "Sędzia":                   { className: "icon-sedzia",       svgContent: SVG_SEDZIA,             color: "#e0a800" },
+    "Śluza":                    { className: "icon-sluza",        svgContent: SVG_SLUZA,              color: "#20c997" },
+    "Punkt kibicowania":        { className: "icon-kibicowanie",  svgContent: SVG_KIBICOWANIE,        color: "#ff5722" },
+    "Znak drogowy":             { className: "icon-znak-drogowy", svgContent: TRAFFIC_SIGNS["B-1"].svg, color: "#d32f2f" }
+};
+
+const CONFIG_ROUTES = {
+    "5K":  { label: "Trasa 5K",  color: "#6f42c1", weight: 5, layer: null },
+    "10K": { label: "Trasa 10K", color: "#d39e00", weight: 5, layer: null },
+    "SM":  { label: "Trasa SM",  color: "#007bff", weight: 5, layer: null },
+    "HM":  { label: "Trasa HM",  color: "#dc3545", weight: 5, layer: null },
+    "UM":  { label: "Trasa UM",  color: "#20c997", weight: 5, layer: null }
+};
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function normalizeType(typ) {
+    if (typ === "Wolontariusz") return "Służba informacyjna";
+    if (typ === "Ochrona") return "Służba porządkowa";
+    if (typ === "Kierowanie ruchem" || typ === "Policja") return "Służba kierowania ruchem";
+    if (typ === "Płoty") return "Barierki";
+    if (typ === "Lider" || typ === "Koordynator") return "Taśma";
+    if (typ === "Znak" || typ === "Znaki") return "Znak drogowy";
+    return typ;
+}
+
+function getSignSvg(signCode) {
+    if (signCode && TRAFFIC_SIGNS[signCode]) {
+        return TRAFFIC_SIGNS[signCode].svg;
+    }
+    return SVG_ZNAK_DEFAULT;
+}
+
+function iconHtml(type, signCode = null) {
+    if (type === "Znak drogowy") {
+        return getSignSvg(signCode);
+    }
+    const c = CONFIG_TYPES[type];
+    return c && c.svgContent ? c.svgContent : '<i class="fa-solid fa-location-dot"></i>';
+}
+
+function badgeHtml(type, signCode = null) {
+    const c = CONFIG_TYPES[type];
+    return `<span class="custom-marker-icon type-badge ${c ? c.className : ''}">${iconHtml(type, signCode)}</span>`;
+}
+
+// ---------- INICJALIZACJA MAPY ----------
+const map = L.map('map', { zoomControl: false }).setView([50.2649, 19.0238], 13);
+L.control.zoom({ position: 'topleft' }).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+const kmMarkersLayer = L.layerGroup().addTo(map);
+const pointsLayerGroup = L.layerGroup().addTo(map);
+
+Object.keys(CONFIG_ROUTES).forEach(key => {
+    CONFIG_ROUTES[key].layer = L.layerGroup().addTo(map);
+});
+
+let points = [];
+let activeFilters = {};
+let routeVisibility = { "5K": true, "10K": true, "SM": true, "HM": true, "UM": true };
+let routeLatLngs = { "5K": [], "10K": [], "SM": [], "HM": [], "UM": [] };
+
+// ---------- UI PANELU BOCZNEGO ----------
+function toggleSidePanel() {
+    const panel = document.getElementById("panel");
+    const mapEl = document.getElementById("map");
+    const btn = document.getElementById("togglePanelBtn");
+    const label = document.getElementById("togglePanelLabel");
+
+    const isCollapsed = panel.classList.toggle("collapsed");
+    mapEl.classList.toggle("expanded", isCollapsed);
+    btn.classList.toggle("panel-closed", isCollapsed);
+    label.innerText = isCollapsed ? "Warstwy" : "Ukryj panel";
+
+    setTimeout(() => map.invalidateSize(), 260);
+}
+
+function initRoutesUI() {
+    const container = document.getElementById("routesFilterContainer");
+    container.innerHTML = "";
+    Object.entries(CONFIG_ROUTES).forEach(([key, cfg]) => {
+        const row = document.createElement("div");
+        row.className = "route-row";
+        row.innerHTML = `
+            <label style="color:${cfg.color};">
+                <input type="checkbox" id="visRoute${key}" checked onchange="toggleRouteVisibility('${key}', this.checked)">
+                <i class="fa-solid fa-route"></i> ${cfg.label}
+            </label>
+            <span id="distBadge${key}" class="count-pill">brak</span>
+        `;
+        container.appendChild(row);
+    });
+}
+initRoutesUI();
+
+function initFiltersUI() {
+    const container = document.getElementById("filterContainer");
+    container.innerHTML = "";
+    Object.keys(CONFIG_TYPES).forEach(type => {
+        activeFilters[type] = true;
+        const div = document.createElement("div");
+        div.className = "filter-item";
+        div.innerHTML = `
+            <div class="filter-item-left">
+                <input type="checkbox" id="filter_${type}" checked onchange="togglePointTypeFilter('${type}', this.checked)">
+                ${badgeHtml(type)}
+                <label for="filter_${type}" style="cursor:pointer; font-weight:bold;">${type}</label>
+            </div>
+            <span id="count_${type}" class="count-pill">0</span>
+        `;
+        container.appendChild(div);
+    });
+}
+initFiltersUI();
+
+function toggleRouteVisibility(key, isVisible) {
+    routeVisibility[key] = isVisible;
+    const layer = CONFIG_ROUTES[key].layer;
+    if (isVisible) {
+        if (!map.hasLayer(layer)) layer.addTo(map);
+    } else {
+        if (map.hasLayer(layer)) map.removeLayer(layer);
+    }
+}
+
+function setAllRoutes(state) {
+    Object.keys(CONFIG_ROUTES).forEach(key => {
+        const cb = document.getElementById("visRoute" + key);
+        if (cb) cb.checked = state;
+        toggleRouteVisibility(key, state);
+    });
+}
+
+function togglePointTypeFilter(type, isVisible) {
+    activeFilters[type] = isVisible;
+    refreshVisibleMarkers();
+}
+
+function setAllPointTypes(state) {
+    Object.keys(CONFIG_TYPES).forEach(type => {
+        const cb = document.getElementById("filter_" + type);
+        if (cb) cb.checked = state;
+        activeFilters[type] = state;
+    });
+    refreshVisibleMarkers();
+}
+
+function refreshVisibleMarkers() {
+    points.forEach(p => {
+        if (activeFilters[p.typ]) {
+            if (!pointsLayerGroup.hasLayer(p.marker)) {
+                pointsLayerGroup.addLayer(p.marker);
+            }
+        } else {
+            if (pointsLayerGroup.hasLayer(p.marker)) {
+                pointsLayerGroup.removeLayer(p.marker);
+            }
+        }
+    });
+}
+
+function updateTypeCounts() {
+    Object.keys(CONFIG_TYPES).forEach(type => {
+        const count = points.filter(p => p.typ === type).length;
+        const badge = document.getElementById("count_" + type);
+        if (badge) badge.innerText = count;
+    });
+}
+
+// ---------- OBLICZANIE DYSTANSU I ZNACZNIKÓW KM ----------
+function calculateRouteDistance(key) {
+    let totalMeters = 0;
+    const coords = routeLatLngs[key];
+    if (coords && coords.length > 1) {
+        for (let i = 1; i < coords.length; i++) {
+            const p1 = L.latLng(coords[i - 1][0], coords[i - 1][1]);
+            const p2 = L.latLng(coords[i][0], coords[i][1]);
+            totalMeters += p1.distanceTo(p2);
+        }
+    }
+    return totalMeters;
+}
+
+function formatDistanceText(meters) {
+    if (meters >= 1000) return (meters / 1000).toFixed(2) + " km";
+    return Math.round(meters) + " m";
+}
+
+function drawRouteOnMap(key) {
+    const cfg = CONFIG_ROUTES[key];
+    cfg.layer.clearLayers();
+    const coords = routeLatLngs[key];
+    const badge = document.getElementById("distBadge" + key);
+
+    if (coords && coords.length > 1) {
+        L.polyline(coords, {
+            color: cfg.color,
+            weight: cfg.weight,
+            opacity: 0.9
+        }).addTo(cfg.layer);
+
+        if (badge) badge.innerText = formatDistanceText(calculateRouteDistance(key));
+    } else {
+        if (badge) badge.innerText = "brak";
+    }
+}
+
+function createKmBadgeMarker(lat, lng, label, extraClass = "", tooltipText = "") {
+    const width = Math.max(42, label.length * 6 + 14);
+    const kmIcon = L.divIcon({
+        className: `km-marker-badge ${extraClass}`,
+        html: escapeHtml(label),
+        iconSize: [width, 19],
+        iconAnchor: [width / 2, 9.5]
+    });
+    const marker = L.marker([lat, lng], { icon: kmIcon, interactive: true });
+    if (tooltipText) marker.bindTooltip(tooltipText, { direction: "top", offset: [0, -8] });
+    marker.addTo(kmMarkersLayer);
+}
+
+function renderKmMarkers() {
+    kmMarkersLayer.clearLayers();
+    const showBadges = document.getElementById("showKmBadgesChk").checked;
+    if (!showBadges) return;
+
+    const key = document.getElementById("kmRouteSelect").value;
+    const coords = routeLatLngs[key];
+    if (!coords || coords.length < 2) return;
+
+    createKmBadgeMarker(coords[0][0], coords[0][1], `START ${key}`, "km-marker-endpoint", `Start trasy ${key}`);
+
+    const stepMeters = 1000;
+    let accumulated = 0;
+    let nextTarget = stepMeters;
+    let kmIndex = 1;
+
+    for (let i = 1; i < coords.length; i++) {
+        const p1 = L.latLng(coords[i - 1][0], coords[i - 1][1]);
+        const p2 = L.latLng(coords[i][0], coords[i][1]);
+        const segLen = p1.distanceTo(p2);
+
+        while (accumulated + segLen >= nextTarget && segLen > 0) {
+            const ratio = (nextTarget - accumulated) / segLen;
+            const lat = p1.lat + (p2.lat - p1.lat) * ratio;
+            const lng = p1.lng + (p2.lng - p1.lng) * ratio;
+
+            const isMajor = (kmIndex % 5 === 0);
+            createKmBadgeMarker(lat, lng, `${kmIndex} km`, isMajor ? "km-marker-major" : "", `Trasa ${key}: ${kmIndex}. km`);
+
+            nextTarget += stepMeters;
+            kmIndex += 1;
+        }
+        accumulated += segLen;
+    }
+
+    const last = coords[coords.length - 1];
+    const totalDistText = formatDistanceText(calculateRouteDistance(key));
+    createKmBadgeMarker(last[0], last[1], `META (${totalDistText})`, "km-marker-endpoint", `Meta trasy ${key}`);
+}
+
+// ---------- TWORZENIE MARKERÓW PUNKTÓW (TYLKO PODGLĄD) ----------
+function buildDivIcon(typ, znak = "") {
+    const cfg = CONFIG_TYPES[typ];
+    const iconClassName = cfg ? cfg.className : "";
+    const isSign = typ === "Znak drogowy";
+    return L.divIcon({
+        className: `custom-marker-icon ${iconClassName}`,
+        html: iconHtml(typ, znak),
+        iconSize: isSign ? [28, 28] : [26, 26],
+        iconAnchor: isSign ? [14, 14] : [13, 13]
+    });
+}
+
+function addReadonlyPoint(p) {
+    const typ = normalizeType(p.typ);
+    if (!CONFIG_TYPES[typ] || isNaN(parseFloat(p.lat)) || isNaN(parseFloat(p.lng))) return;
+
+    const znak = typ === "Znak drogowy" ? (p.znak || DEFAULT_SIGN_CODE) : "";
+    const lat = parseFloat(p.lat);
+    const lng = parseFloat(p.lng);
+
+    const marker = L.marker([lat, lng], {
+        icon: buildDivIcon(typ, znak),
+        draggable: false
+    });
+
+    const signDesc = (typ === "Znak drogowy" && TRAFFIC_SIGNS[znak])
+        ? `<div class="readonly-popup-row"><span class="badge-sign-code">${escapeHtml(znak)}</span> ${escapeHtml(TRAFFIC_SIGNS[znak].name.replace(/^[^:]+:\s*/, ''))}</div>`
+        : "";
+
+    const popupHtml = `
+        <div class="readonly-popup">
+            <div class="readonly-popup-header" style="color:${CONFIG_TYPES[typ].color};">
+                ${badgeHtml(typ, znak)}
+                <span>${escapeHtml(typ)} (${escapeHtml(p.numer || '-')})</span>
+            </div>
+            ${signDesc}
+            ${p.sektor ? `<div class="readonly-popup-row">Sektor: <span class="badge-sector">${escapeHtml(p.sektor)}</span></div>` : ''}
+            ${p.liczba_osob ? `<div class="readonly-popup-row">Obsada: <b>${escapeHtml(p.liczba_osob)} os.</b></div>` : ''}
+            ${p.telefon ? `<div class="readonly-popup-row">Kontakt: <a href="tel:${escapeHtml(p.telefon)}">${escapeHtml(p.telefon)}</a></div>` : ''}
+            ${p.uwagi ? `<div class="readonly-popup-notes">${escapeHtml(p.uwagi)}</div>` : ''}
+        </div>
+    `;
+
+    marker.bindPopup(popupHtml);
+    pointsLayerGroup.addLayer(marker);
+    points.push({ typ, znak, lat, lng, marker });
+}
+
+// ---------- AUTOMATYCZNE WCZYTYWANIE PLIKÓW Z REPOZYTORIUM ----------
+async function parseGpxFromUrl(url) {
+    const res = await fetch(url, { cache: "no-cache" });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const parser = new DOMParser();
+    const gpxDoc = parser.parseFromString(text, "text/xml");
+    const geojson = toGeoJSON.gpx(gpxDoc);
+
+    const coords = [];
+    if (geojson && geojson.features) {
+        geojson.features.forEach(feature => {
+            if (!feature.geometry) return;
+            if (feature.geometry.type === "LineString") {
+                feature.geometry.coordinates.forEach(c => coords.push([c[1], c[0]]));
+            } else if (feature.geometry.type === "MultiLineString") {
+                feature.geometry.coordinates.forEach(line => {
+                    line.forEach(c => coords.push([c[1], c[0]]));
+                });
+            }
+        });
+    }
+    return coords.length > 0 ? coords : null;
+}
+
+async function loadRepositoryData() {
+    const statusEl = document.getElementById("repoLoadStatus");
+    let loadedRoutesCount = 0;
+    let loadedJson = false;
+
+    // 1. Wczytanie pliku JSON z repozytorium (punkty + ewentualne trasy zapisane w JSON)
+    try {
+        const jsonRes = await fetch(REPO_FILES.json, { cache: "no-cache" });
+        if (jsonRes.ok) {
+            const data = await jsonRes.json();
+            loadedJson = true;
+
+            if (data.projectName) {
+                document.getElementById("projectTitleHeader").innerText = data.projectName;
+                document.title = `${data.projectName} - Podgląd Trasy v${APP_VERSION}`;
+            }
+
+            if (data.drawnRoutes) {
+                Object.keys(CONFIG_ROUTES).forEach(key => {
+                    if (Array.isArray(data.drawnRoutes[key]) && data.drawnRoutes[key].length > 0) {
+                        routeLatLngs[key] = data.drawnRoutes[key];
+                        drawRouteOnMap(key);
+                        loadedRoutesCount++;
+                    }
+                });
+            }
+
+            const pointsArray = data.points || (Array.isArray(data) ? data : []);
+            pointsArray.forEach(p => addReadonlyPoint(p));
+        }
+    } catch (e) {
+        console.warn("Nie wczytano pliku JSON z repozytorium:", e);
+    }
+
+    // 2. Wczytanie osobnych plików GPX z repozytorium (nadpisują/uzupełniają trasy)
+    const gpxPromises = Object.entries(REPO_FILES.gpx).map(async ([key, filename]) => {
+        try {
+            const coords = await parseGpxFromUrl(filename);
+            if (coords) {
+                if (!routeLatLngs[key] || routeLatLngs[key].length === 0) {
+                    loadedRoutesCount++;
+                }
+                routeLatLngs[key] = coords;
+                drawRouteOnMap(key);
+            }
+        } catch (e) {
+            console.warn(`Brak pliku GPX dla ${key} (${filename})`);
+        }
+    });
+
+    await Promise.all(gpxPromises);
+
+    updateTypeCounts();
+    refreshVisibleMarkers();
+
+    // Ustawienie domyślnej trasy dla znaczników km na pierwszą dostępną
+    const firstAvailableRoute = Object.keys(CONFIG_ROUTES).find(k => routeLatLngs[k] && routeLatLngs[k].length > 1);
+    if (firstAvailableRoute) {
+        document.getElementById("kmRouteSelect").value = firstAvailableRoute;
+    }
+    renderKmMarkers();
+
+    // Dopasowanie widoku mapy do załadowanych danych
+    fitMapToContent();
+
+    if (loadedJson || loadedRoutesCount > 0) {
+        statusEl.className = "status-badge success";
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Wczytano: ${points.length} pkt, ${loadedRoutesCount} tras</span>`;
+    } else {
+        statusEl.className = "status-badge error";
+        statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>Nie znaleziono plików ${REPO_FILES.json} ani .gpx w katalogu.</span>`;
+    }
+}
+
+function fitMapToContent() {
+    const bounds = L.latLngBounds([]);
+    let hasData = false;
+
+    Object.keys(CONFIG_ROUTES).forEach(key => {
+        if (routeLatLngs[key] && routeLatLngs[key].length > 0) {
+            routeLatLngs[key].forEach(pt => bounds.extend(pt));
+            hasData = true;
+        }
+    });
+
+    points.forEach(p => {
+        bounds.extend([p.lat, p.lng]);
+        hasData = true;
+    });
+
+    if (hasData) {
+        map.fitBounds(bounds, { padding: [25, 25] });
+    }
+}
+
+// ============================================================================
+// MODUŁ GPS (Śledzenie pozycji telefonu po kliknięciu i wyrażeniu zgody)
+// ============================================================================
+let gpsWatchId = null;
+let gpsMarker = null;
+let gpsAccuracyCircle = null;
+let gpsFirstFix = false;
+
+function toggleGpsTracking() {
+    if (gpsWatchId !== null) {
+        stopGpsTracking();
+    } else {
+        startGpsTracking();
+    }
+}
+
+function startGpsTracking() {
+    const statusEl = document.getElementById("gpsStatusText");
+    const btn = document.getElementById("gpsToggleBtn");
+    const btnText = document.getElementById("gpsBtnText");
+
+    if (!("geolocation" in navigator)) {
+        statusEl.innerHTML = `<span style="color:#dc3545; font-weight:bold;">Twoja przeglądarka nie obsługuje GPS.</span>`;
+        return;
+    }
+
+    if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        statusEl.innerHTML = `<span style="color:#dc3545; font-weight:bold;">GPS wymaga połączenia HTTPS (np. GitHub Pages).</span>`;
+        return;
+    }
+
+    gpsFirstFix = true;
+    btn.classList.add("active");
+    btnText.innerText = "Wyłącz lokalizację GPS";
+    statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Oczekiwanie na zgodę i sygnał GPS...`;
+
+    gpsWatchId = navigator.geolocation.watchPosition(
+        onGpsSuccess,
+        onGpsError,
+        {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 2000
+        }
+    );
+}
+
+function stopGpsTracking() {
+    if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+    }
+    if (gpsMarker) {
+        map.removeLayer(gpsMarker);
+        gpsMarker = null;
+    }
+    if (gpsAccuracyCircle) {
+        map.removeLayer(gpsAccuracyCircle);
+        gpsAccuracyCircle = null;
+    }
+
+    const btn = document.getElementById("gpsToggleBtn");
+    const btnText = document.getElementById("gpsBtnText");
+    const statusEl = document.getElementById("gpsStatusText");
+
+    btn.classList.remove("active");
+    btnText.innerText = "Pokaż moją lokalizację";
+    statusEl.innerText = "Lokalizacja GPS wyłączona.";
+}
+
+function onGpsSuccess(position) {
+    const lat = position.coords.latitude;
+    const lng = position.coords.longitude;
+    const accuracy = Math.round(position.coords.accuracy);
+    const latlng = [lat, lng];
+
+    const statusEl = document.getElementById("gpsStatusText");
+    statusEl.innerHTML = `
+        <span style="color:#155724; font-weight:bold;"><i class="fa-solid fa-satellite-dish"></i> Pozycja aktywna</span><br>
+        Współrzędne: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>
+        Dokładność: ok. <b>${accuracy} m</b>
+    `;
+
+    if (!gpsMarker) {
+        const userIcon = L.divIcon({
+            className: "gps-user-marker",
+            html: `<div class="gps-pulse"></div><div class="gps-dot"></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8]
+        });
+        gpsMarker = L.marker(latlng, { icon: userIcon, zIndexOffset: 2000 })
+            .bindPopup("<b>Twoja aktualna lokalizacja</b>")
+            .addTo(map);
+
+        gpsAccuracyCircle = L.circle(latlng, {
+            radius: accuracy,
+            color: "#007bff",
+            fillColor: "#007bff",
+            fillOpacity: 0.12,
+            weight: 1
+        }).addTo(map);
+    } else {
+        gpsMarker.setLatLng(latlng);
+        gpsAccuracyCircle.setLatLng(latlng);
+        gpsAccuracyCircle.setRadius(accuracy);
+    }
+
+    if (gpsFirstFix) {
+        map.setView(latlng, 16);
+        gpsFirstFix = false;
+    }
+}
+
+function onGpsError(err) {
+    const statusEl = document.getElementById("gpsStatusText");
+    let msg = "Nie udało się pobrać lokalizacji.";
+    if (err.code === 1) msg = "Odmówiono dostępu do lokalizacji. Zezwól na GPS w ustawieniach przeglądarki.";
+    else if (err.code === 2) msg = "Sygnał GPS jest obecnie niedostępny.";
+    else if (err.code === 3) msg = "Przekroczono czas oczekiwania na sygnał GPS.";
+
+    statusEl.innerHTML = `<span style="color:#dc3545; font-weight:bold;"><i class="fa-solid fa-circle-exclamation"></i> ${msg}</span>`;
+    stopGpsTracking();
+    statusEl.innerHTML = `<span style="color:#dc3545; font-weight:bold;"><i class="fa-solid fa-circle-exclamation"></i> ${msg}</span>`;
+}
+
+// Oszczędzanie baterii telefonu: wstrzymanie GPS przy zminimalizowaniu przeglądarki
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = "paused";
+    } else if (!document.hidden && gpsWatchId === "paused") {
+        gpsWatchId = navigator.geolocation.watchPosition(onGpsSuccess, onGpsError, {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 2000
+        });
+    }
+});
+
+// Start ładowania danych po uruchomieniu strony
+loadRepositoryData();
+</script>
+</body>
+</html>
