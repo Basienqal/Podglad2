@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Podgląd Trasy Biegu v3.1 - System Zabezpieczenia</title>
+<title>Podgląd Trasy Biegu v3.2 - System Zabezpieczenia</title>
 
 <!-- Stylowanie Leaflet -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
@@ -457,12 +457,18 @@ body {
 </button>
 
 <div id="panel">
-    <h2 style="margin-top:0; margin-bottom:4px; font-size:17px; color:#222;"><span id="projectTitleHeader">Podgląd Trasy Biegu</span> <small style="font-size:11px; color:#888; font-weight:normal;">v3.1</small></h2>
+    <h2 style="margin-top:0; margin-bottom:4px; font-size:17px; color:#222;"><span id="projectTitleHeader">Podgląd Trasy Biegu</span> <small style="font-size:11px; color:#888; font-weight:normal;">v3.2</small></h2>
     <div style="font-size:11px; color:#777; margin-bottom:10px;">Tryb podglądu mapy i zabezpieczenia</div>
 
-    <div class="status-badge" id="repoLoadStatus">
+    <div class="status-badge" id="repoLoadStatus" style="margin-bottom:6px;">
         <i class="fa-solid fa-spinner fa-spin"></i>
         <span>Wczytywanie danych z repozytorium...</span>
+    </div>
+    <div id="autoRefreshBar" style="display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#555; background:#f8f9fa; border:1px solid #e2e6ea; border-radius:4px; padding:4px 8px; margin-bottom:12px;">
+        <span id="lastSyncInfo"><i class="fa-regular fa-clock"></i> Auto-odświeżanie: co 10 min</span>
+        <button onclick="manualRefreshRepository()" title="Sprawdź teraz nowe wersje plików JSON i GPX" style="background:#fff; border:1px solid #ccc; border-radius:3px; padding:2px 6px; font-size:11px; cursor:pointer; color:#333;">
+            <i id="manualRefreshIcon" class="fa-solid fa-rotate"></i> Odśwież
+        </button>
     </div>
 
     <!-- MODUŁ GPS -->
@@ -526,7 +532,8 @@ body {
 // ============================================================================
 // KONFIGURACJA ŚCIEŻEK DO PLIKÓW W REPOZYTORIUM (dostosuj nazwy plików tutaj)
 // ============================================================================
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
+const AUTO_REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 10 minut
 
 const REPO_FILES = {
     json: "projekt.json",
@@ -960,9 +967,23 @@ function addReadonlyPoint(p) {
     points.push({ typ, znak, lat, lng, marker });
 }
 
-// ---------- AUTOMATYCZNE WCZYTYWANIE PLIKÓW Z REPOZYTORIUM ----------
-async function parseGpxFromUrl(url) {
-    const res = await fetch(url, { cache: "no-cache" });
+// ---------- AUTOMATYCZNE WCZYTYWANIE I ODŚWIEŻANIE PLIKÓW Z REPOZYTORIUM ----------
+let isInitialDataLoad = true;
+let lastDataSignature = "";
+let autoRefreshTimerId = null;
+
+function withCacheBuster(url) {
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}_ts=${Date.now()}`;
+}
+
+function formatCurrentTime() {
+    const now = new Date();
+    return now.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+async function fetchGpxRawAndCoords(url) {
+    const res = await fetch(withCacheBuster(url), { cache: "no-store" });
     if (!res.ok) return null;
     const text = await res.text();
     const parser = new DOMParser();
@@ -982,53 +1003,39 @@ async function parseGpxFromUrl(url) {
             }
         });
     }
-    return coords.length > 0 ? coords : null;
+    return coords.length > 0 ? { coords, raw: text } : null;
 }
 
-async function loadRepositoryData() {
+async function loadRepositoryData(isBackgroundRefresh = false) {
     const statusEl = document.getElementById("repoLoadStatus");
+    const lastSyncEl = document.getElementById("lastSyncInfo");
+    const refreshIcon = document.getElementById("manualRefreshIcon");
+    if (refreshIcon) refreshIcon.classList.add("fa-spin");
+
     let loadedRoutesCount = 0;
     let loadedJson = false;
+    let rawJsonText = "";
+    let parsedJsonData = null;
 
-    // 1. Wczytanie pliku JSON z repozytorium (punkty + ewentualne trasy zapisane w JSON)
+    // 1. Pobranie pliku JSON z ominięciem pamięci podręcznej przeglądarki
     try {
-        const jsonRes = await fetch(REPO_FILES.json, { cache: "no-cache" });
+        const jsonRes = await fetch(withCacheBuster(REPO_FILES.json), { cache: "no-store" });
         if (jsonRes.ok) {
-            const data = await jsonRes.json();
+            rawJsonText = await jsonRes.text();
+            parsedJsonData = JSON.parse(rawJsonText);
             loadedJson = true;
-
-            if (data.projectName) {
-                document.getElementById("projectTitleHeader").innerText = data.projectName;
-                document.title = `${data.projectName} - Podgląd Trasy v${APP_VERSION}`;
-            }
-
-            if (data.drawnRoutes) {
-                Object.keys(CONFIG_ROUTES).forEach(key => {
-                    if (Array.isArray(data.drawnRoutes[key]) && data.drawnRoutes[key].length > 0) {
-                        routeLatLngs[key] = data.drawnRoutes[key];
-                        drawRouteOnMap(key);
-                        loadedRoutesCount++;
-                    }
-                });
-            }
-
-            const pointsArray = data.points || (Array.isArray(data) ? data : []);
-            pointsArray.forEach(p => addReadonlyPoint(p));
         }
     } catch (e) {
         console.warn("Nie wczytano pliku JSON z repozytorium:", e);
     }
 
-    // 2. Wczytanie osobnych plików GPX z repozytorium (nadpisują/uzupełniają trasy)
+    // 2. Pobranie osobnych plików GPX z ominięciem cache
+    const fetchedGpxMap = {};
     const gpxPromises = Object.entries(REPO_FILES.gpx).map(async ([key, filename]) => {
         try {
-            const coords = await parseGpxFromUrl(filename);
-            if (coords) {
-                if (!routeLatLngs[key] || routeLatLngs[key].length === 0) {
-                    loadedRoutesCount++;
-                }
-                routeLatLngs[key] = coords;
-                drawRouteOnMap(key);
+            const result = await fetchGpxRawAndCoords(filename);
+            if (result) {
+                fetchedGpxMap[key] = result;
             }
         } catch (e) {
             console.warn(`Brak pliku GPX dla ${key} (${filename})`);
@@ -1037,26 +1044,112 @@ async function loadRepositoryData() {
 
     await Promise.all(gpxPromises);
 
+    // Zbudowanie sygnatury zawartości plików, aby wykryć faktyczną zmianę wersji na serwerze
+    const currentSignature = JSON.stringify({
+        json: rawJsonText,
+        gpx: Object.fromEntries(Object.entries(fetchedGpxMap).map(([k, v]) => [k, v.raw]))
+    });
+
+    const hasDataChanged = currentSignature !== lastDataSignature;
+
+    if (!isInitialDataLoad && !hasDataChanged) {
+        // Brak zmian w plikach – aktualizujemy tylko znacznik czasu sprawdzenia
+        if (lastSyncEl) {
+            lastSyncEl.innerHTML = `<i class="fa-regular fa-clock"></i> Sprawdzono: ${formatCurrentTime()} (brak zmian)`;
+        }
+        if (refreshIcon) refreshIcon.classList.remove("fa-spin");
+        return;
+    }
+
+    // Wykryto nowe dane (lub pierwsze ładowanie) – odświeżenie warstw na mapie
+    lastDataSignature = currentSignature;
+
+    // Wyczyszczenie dotychczasowych punktów i tras przed ponownym narysowaniem
+    pointsLayerGroup.clearLayers();
+    points = [];
+    Object.keys(CONFIG_ROUTES).forEach(key => {
+        routeLatLngs[key] = [];
+        CONFIG_ROUTES[key].layer.clearLayers();
+        const badge = document.getElementById("distBadge" + key);
+        if (badge) badge.innerText = "brak";
+    });
+
+    if (loadedJson && parsedJsonData) {
+        if (parsedJsonData.projectName) {
+            document.getElementById("projectTitleHeader").innerText = parsedJsonData.projectName;
+            document.title = `${parsedJsonData.projectName} - Podgląd Trasy v${APP_VERSION}`;
+        }
+
+        if (parsedJsonData.drawnRoutes) {
+            Object.keys(CONFIG_ROUTES).forEach(key => {
+                if (Array.isArray(parsedJsonData.drawnRoutes[key]) && parsedJsonData.drawnRoutes[key].length > 0) {
+                    routeLatLngs[key] = parsedJsonData.drawnRoutes[key];
+                    drawRouteOnMap(key);
+                    loadedRoutesCount++;
+                }
+            });
+        }
+
+        const pointsArray = parsedJsonData.points || (Array.isArray(parsedJsonData) ? parsedJsonData : []);
+        pointsArray.forEach(p => addReadonlyPoint(p));
+    }
+
+    Object.entries(fetchedGpxMap).forEach(([key, result]) => {
+        if (!routeLatLngs[key] || routeLatLngs[key].length === 0) {
+            loadedRoutesCount++;
+        }
+        routeLatLngs[key] = result.coords;
+        drawRouteOnMap(key);
+    });
+
     updateTypeCounts();
     refreshVisibleMarkers();
 
-    // Ustawienie domyślnej trasy dla znaczników km na pierwszą dostępną
-    const firstAvailableRoute = Object.keys(CONFIG_ROUTES).find(k => routeLatLngs[k] && routeLatLngs[k].length > 1);
-    if (firstAvailableRoute) {
-        document.getElementById("kmRouteSelect").value = firstAvailableRoute;
+    // Ustawienie domyślnej trasy dla znaczników km tylko przy pierwszym ładowaniu (lub gdy wybrana przestała istnieć)
+    const kmSelect = document.getElementById("kmRouteSelect");
+    if (isInitialDataLoad || !routeLatLngs[kmSelect.value] || routeLatLngs[kmSelect.value].length < 2) {
+        const firstAvailableRoute = Object.keys(CONFIG_ROUTES).find(k => routeLatLngs[k] && routeLatLngs[k].length > 1);
+        if (firstAvailableRoute) {
+            kmSelect.value = firstAvailableRoute;
+        }
     }
     renderKmMarkers();
 
-    // Dopasowanie widoku mapy do załadowanych danych
-    fitMapToContent();
+    // Dopasowanie widoku mapy wyłącznie przy pierwszym uruchomieniu (przy auto-odświeżaniu zachowujemy pozycję użytkownika)
+    if (isInitialDataLoad) {
+        fitMapToContent();
+        isInitialDataLoad = false;
+    }
 
     if (loadedJson || loadedRoutesCount > 0) {
         statusEl.className = "status-badge success";
-        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Wczytano: ${points.length} pkt, ${loadedRoutesCount} tras</span>`;
+        const updateTag = isBackgroundRefresh ? " (zaktualizowano!)" : "";
+        statusEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> <span>Wczytano: ${points.length} pkt, ${loadedRoutesCount} tras${updateTag}</span>`;
     } else {
         statusEl.className = "status-badge error";
         statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <span>Nie znaleziono plików ${REPO_FILES.json} ani .gpx w katalogu.</span>`;
     }
+
+    if (lastSyncEl) {
+        lastSyncEl.innerHTML = `<i class="fa-regular fa-clock"></i> Zaktualizowano: ${formatCurrentTime()}`;
+    }
+    if (refreshIcon) refreshIcon.classList.remove("fa-spin");
+}
+
+function manualRefreshRepository() {
+    loadRepositoryData(true);
+}
+
+function startAutoRefreshModule() {
+    if (autoRefreshTimerId !== null) {
+        clearInterval(autoRefreshTimerId);
+    }
+    autoRefreshTimerId = setInterval(() => {
+        // Nie obciążamy sieci w tle, gdy karta jest ukryta; odświeży się po powrocie na kartę
+        if (!document.hidden) {
+            loadRepositoryData(true);
+        }
+    }, AUTO_REFRESH_INTERVAL_MS);
 }
 
 function fitMapToContent() {
@@ -1219,8 +1312,20 @@ document.addEventListener("visibilitychange", () => {
     }
 });
 
-// Start ładowania danych po uruchomieniu strony
-loadRepositoryData();
+// Odświeżenie danych również przy powrocie do zminimalizowanej karty przeglądarki (jeśli minęło >= 10 min)
+let lastCheckTimestamp = Date.now();
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && (Date.now() - lastCheckTimestamp >= AUTO_REFRESH_INTERVAL_MS)) {
+        lastCheckTimestamp = Date.now();
+        loadRepositoryData(true);
+    }
+});
+
+// Start ładowania danych oraz uruchomienie cyklicznego odświeżania co 10 minut
+loadRepositoryData(false).then(() => {
+    lastCheckTimestamp = Date.now();
+    startAutoRefreshModule();
+});
 </script>
 </body>
 </html>
